@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parent.parent
 PKG = ROOT / "package"
 
 # Directories under package/ that map to Checkmk package parts.
-PARTS = ("cmk_addons_plugins", "agents")
+PARTS = ("cmk_addons_plugins", "agents", "lib")
 
 FIELD_ORDER = (
     "title",

@@ -11,6 +11,7 @@ It works on both **Mailbox** and **Edge Transport** servers.
 - If `Get-Queue` itself fails, the services go **CRIT** with the error, so you know when the monitoring is broken.
 - Per-group defaults that make sense out of the box, which you can override with a rule.
 - A metric (`exchange_queue_messages`) so you can graph queue lengths.
+- **Agent Bakery support** in the paid editions: the PowerShell plugin is baked into the Windows agent and deployed for you. Raw/Community users deploy it by hand.
 
 ## Services
 
@@ -34,7 +35,7 @@ Exchange Queue Delivery   WARN   Messages: 14, Queues: 3, contoso-com.mail.prote
 
 | | |
 |---|---|
-| Checkmk | 2.3.0p1 or later (Raw or any paid edition) |
+| Checkmk | 2.3.0p1 or later. Raw/Community works with manual deployment; automatic deployment needs an edition with the Agent Bakery. |
 | Exchange | 2013, 2016, 2019 or Subscription Edition (Mailbox or Edge Transport role) |
 | Agent | Checkmk Windows agent 2.3 or later, running as LocalSystem (the default) |
 
@@ -49,12 +50,32 @@ Download the latest `.mkp` from [Releases](../../releases).
 **Using the command line** (as the site user):
 
 ```bash
-mkp add exchange_queues-1.0.0.mkp
-mkp enable exchange_queues 1.0.0
+mkp add exchange_queues-1.1.0.mkp
+mkp enable exchange_queues 1.1.0
 cmk -R && omd restart apache
 ```
 
-### 2. Deploy the agent plugin on each Exchange server
+### 2. Deploy the agent plugin to each Exchange server
+
+Use **option A** if your edition has the Agent Bakery. On Checkmk Raw/Community, use **option B**.
+
+#### Option A: Agent Bakery (paid editions)
+
+1. Go to **Setup › Agents › Windows, Linux, Solaris, AIX › Agent rules** and open **MS Exchange queues (Windows, PowerShell Get-Queue)**.
+2. Create a rule for your Exchange Mailbox and Edge Transport hosts, for example with a host label or a folder condition.
+3. Leave **Deployment** on **Deploy the Exchange queues plug-in**. You can change how often it runs and the timeout:
+
+   | Setting | Default | Notes |
+   |---|---|---|
+   | Run interval (cache age) | 2 minutes | Minimum 60 seconds |
+   | Timeout | 90 seconds | |
+
+   The plugin always runs asynchronously, so a slow snap-in load never holds up the agent.
+4. Activate changes, **bake agents**, then update the agents on those hosts (automatic updates, or install the new package).
+
+To exclude a host that a broader rule would otherwise match, add a rule set to **Do not deploy the Exchange queues plug-in**.
+
+#### Option B: Manual deployment (Raw/Community, or hosts without baked agents)
 
 1. Download `exchange_queues.ps1` from **Setup › Agents › Windows files** in Checkmk. You can also take it from [`package/agents/windows/plugins/`](package/agents/windows/plugins/exchange_queues.ps1) in this repo.
 2. Copy it to `C:\ProgramData\checkmk\agent\plugins\`.
@@ -77,13 +98,13 @@ cmk -R && omd restart apache
    Restart-Service CheckMkService
    ```
 
-If you bake agents with the Agent Bakery, set the same execution options with the **Agent plug-ins (Windows)** rule instead of editing the YAML file.
-
 ### 3. Discover the services
 
 Run a service discovery on the Exchange hosts (or `cmk -IIv --detect-plugins=exchange_queues <host>`), then activate changes. The first results can take one agent cycle to appear, because the plugin runs asynchronously.
 
 ## Configuration
+
+### Check levels
 
 **Setup › Service monitoring rules › Applications › MS Exchange queues (PowerShell Get-Queue)**
 
@@ -94,6 +115,10 @@ Run a service discovery on the Exchange hosts (or `cmk -IIv --detect-plugins=exc
 | State if a queue is Suspended | WARN |
 
 Use the rule's **Queue group** condition (`Submission`, `Delivery`, `Unreachable`, `Poison` or `Shadow`) to set different levels for each group. If a rule doesn't set levels, the defaults for that group still apply.
+
+### Agent deployment (Agent Bakery)
+
+**Setup › Agents › Windows, Linux, Solaris, AIX › Agent rules › MS Exchange queues (Windows, PowerShell Get-Queue)**. See [Option A](#option-a-agent-bakery-paid-editions) above.
 
 ## Testing and troubleshooting
 
@@ -138,11 +163,15 @@ package/
     rulesets/exchange_queues.py               rule set (cmk.rulesets.v1)
     graphing/exchange_queues.py               metric definition (cmk.graphing.v1)
   agents/windows/plugins/exchange_queues.ps1  Windows agent plugin
+  cmk_addons_plugins/exchange_queues/rulesets/agent_config_exchange_queues.py
+                                              Agent Bakery rule (cmk.rulesets.v1 AgentConfig)
+  lib/python3/cmk/base/cee/plugins/bakery/exchange_queues.py
+                                              Agent Bakery plugin (bakery API v1)
 scripts/build_mkp.py                          builds the .mkp without needing a Checkmk site
 .github/workflows/build.yml                   CI build; publishes a release on version tags
 ```
 
-The folders under `package/` match the Checkmk package parts. `cmk_addons_plugins/` is installed to `~/local/lib/python3/cmk_addons/plugins/`, and `agents/` is installed to `~/local/share/check_mk/agents/`.
+The folders under `package/` match the Checkmk package parts. `cmk_addons_plugins/` is installed to `~/local/lib/python3/cmk_addons/plugins/`, `agents/` to `~/local/share/check_mk/agents/`, and `lib/` to `~/local/lib/`. On Raw/Community the bakery plugin is installed but never loaded, so it does no harm.
 
 ## Building and releasing
 

@@ -21,7 +21,7 @@ jobs:
           python-version: "3.12"
 
       - name: Syntax check plugins
-        run: python -m py_compile package/cmk_addons_plugins/exchange_queues/*/*.py
+        run: python -m py_compile package/cmk_addons_plugins/exchange_queues/*/*.py package/lib/python3/cmk/base/cee/plugins/bakery/*.py
 
       - name: Build package
         run: |
