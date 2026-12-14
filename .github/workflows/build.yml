@@ -36,10 +36,16 @@ jobs:
           name: mkp
           path: dist/*.mkp
 
-      - name: Create release
+      - name: Create or update release
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "${GITHUB_REF_NAME}" dist/*.mkp \
-            --title "${GITHUB_REF_NAME}" --generate-notes
+          # The release may already exist (e.g. created on the GitHub website
+          # together with the tag), so attach to it rather than failing.
+          if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
+            gh release upload "${GITHUB_REF_NAME}" dist/*.mkp --clobber
+          else
+            gh release create "${GITHUB_REF_NAME}" dist/*.mkp \
+              --title "${GITHUB_REF_NAME}" --generate-notes
+          fi
